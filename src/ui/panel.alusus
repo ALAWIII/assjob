@@ -43,37 +43,37 @@ func loadDoc(id: String) {
 }
 
 func refreshDocs() {
-    Console.print("refresh docs \n",);
-  docList.removeAllChildren();
-  docsRequest.send(
-  "GET",
-  "/api/docs",
-  "",
-  "",
-  10000,
-  closure (json: Json) {
-    Console.print("%s\n",json.rawValue);
-    if json.isArray() {
-      def i: Int;
-      for i = 0, i < json.getLength(), ++i {
-        def item: Json = json(i);
-        def id: String = item("id");
-        def title: String = item("title");
+    Console.print("refresh docs\n");
+    docList.removeAllChildren();
+    docsRequest.send(
+        "GET", "/api/docs", "", "", 10000,
+        closure (json: Json) {
+            def status: Int[64] = json("eventData")("status");
+            if status >= 200 && status < 300 {
+                def body: Json = Json(json("eventData")("body").rawValue);
+                Console.print("%s\n", body.rawValue);
+                if body.isArray() {
+                    def i: Int;
+                    for i = 0, i < body.getLength(), ++i {
+                        def item: Json = body(i);
+                        def id: String = item("id").rawValue;
+                        def title: String = item("title").rawValue;
 
-        def card: SrdRef[Button] = Button(title);
-        card.style.width = Length.percent(100);
-        card.style.margin = Length4.pt(4);
-        card.style.textAlign = TextAlign.LEFT;
-        card.onClick.connect(
-          closure (widget: ref[Widget], payload: ref[Int]) {
-            loadDoc(id);
-          }
-        );
-        docList.addChildren({ card });
-      }
-    }
-  }
-);
+                        def card: SrdRef[Button] = Button(title);
+                        card.style.width = Length.percent(100);
+                        card.style.margin = Length4.pt(4);
+                        card.style.textAlign = TextAlign.LEFT;
+                        card.onClick.connect(
+                            closure (widget: ref[Widget], payload: ref[Int]) {
+                                loadDoc(id);
+                            }
+                        );
+                        docList.addChildren({ card });
+                    }
+                }
+            }
+        }
+    );
 }
 
 func performSearch() {
