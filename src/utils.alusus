@@ -1,0 +1,11 @@
+import "Apm";
+Apm.importFile("Alusus/Uuid");
+use Uuid;
+
+func generateId(): String {
+    def u: uuid_t;
+    def buffer: array[char, 37];  // UUID is 36 chars + null terminator.
+    generate(u);
+    unparse(u, buffer~ptr); //  converts the binary Uuid to string by filling the buffer of chars.
+    return String(buffer~ptr); // convert array of chars to String type.
+}

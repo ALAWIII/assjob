@@ -1,0 +1,30 @@
+import "Build";
+import "Apm";
+Apm.importFile("Alusus/WebPlatform");
+Apm.importFile("Alusus/Json");
+import "src/database/setup";
+use Srl;
+use WebPlatform;
+use Database;
+
+
+// DELETE /api/docs?id=<uuid>
+@beEndpoint["DELETE", "/api/docs"]
+func removeDoc(conn: ptr[Http.Connection]) {
+    def requestInfo: ptr[Http.RequestInfo] = Http.getRequestInfo(conn);
+
+    def idBuf: array[Char, 64];
+    Http.getVariable(
+        requestInfo~cnt.queryString,
+        String.getLength(requestInfo~cnt.queryString),
+        "id",
+        idBuf~ptr,
+        idBuf~size
+    );
+    def reqid: String = String(idBuf~ptr);
+
+    db.from[Section].where[docId == reqid].delete();
+    db.from[Document].where[id == reqid].delete();
+
+    Http.print(conn, "HTTP/1.1 200 Ok\r\n\r\n");
+}

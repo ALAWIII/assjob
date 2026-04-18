@@ -1,0 +1,63 @@
+import "Apm";
+Apm.importFile("Alusus/Rows", { "Rows.alusus", "Drivers/Sqlite.alusus" });
+use Srl;
+use Rows;
+module Database{
+ def db: Db(closure (d: ref[SrdRef[Driver]]) {
+        d = SqliteDriver(ConnectionParams().{
+            dbName = "docbrowser.db";
+        });
+    });
+db.exec("PRAGMA journal_mode=DELETE;");
+db.exec("PRAGMA synchronous=FULL;");
+@model["documents", 1]
+class Document {
+    define_model_essentials[];
+
+    @notNull
+    @primaryKey
+    @VarChar["36"]
+    @column
+    def id: String;           // UUID
+
+    @notNull
+    @Text
+    @column
+    def url: String;
+
+    @notNull
+    @VarChar["255"]
+    @column
+    def title: String;
+
+    @notNull
+    @Text
+    @column
+    def rawContent: String;   // full raw Markdown
+
+    @notNull
+    @VarChar["50"]
+    @column
+    def addedAt: String;      // ISO timestamp
+}
+@model["sections", 2]
+class Section {
+    define_model_essentials[];
+
+    @notNull @primaryKey @VarChar["36"] @column
+    def id: String;
+
+    @notNull @VarChar["36"] @column
+    def docId: String;
+
+    @notNull @Integer @column
+    def position: Int;
+
+    @notNull @Text @column
+    def content: String;   // includes the heading line e.g. "## Installation\n..."
+}
+// Migrate (create tables if not exist)
+db.schemaBuilder[Document].migrate();
+db.schemaBuilder[Section].migrate();
+
+}

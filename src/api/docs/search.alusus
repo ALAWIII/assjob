@@ -1,0 +1,54 @@
+import "Build";
+import "Apm";
+Apm.importFile("Alusus/WebPlatform");
+Apm.importFile("Alusus/Json");
+Apm.importFile("Alusus/MarkdownTranslator");
+import "src/database/setup";
+
+use Srl;
+use WebPlatform;
+use Database;
+// GET /api/docs/search?q=<query>
+@beEndpoint["GET", "/api/docs/search"]
+func searchDocs(conn: ptr[Http.Connection]) {
+    def requestInfo: ptr[Http.RequestInfo] = Http.getRequestInfo(conn);
+
+    def qBuf: array[Char, 1024];
+    Http.getVariable(
+        requestInfo~cnt.queryString,
+        String.getLength(requestInfo~cnt.queryString),
+        "q",
+        qBuf~ptr,
+        qBuf~size
+    );
+    def q: String = String(qBuf~ptr);
+
+    if q == "" {
+        Http.print(conn, "HTTP/1.1 400 Bad Request\r\n\r\n{\"error\":\"missing q\"}");
+        return;
+    }
+
+    def pattern: String = String("%") + q + "%";
+    def result: Possible[Array[SrdRef[Section]]] = db.from[Section]
+        .where[content :: pattern]
+        .select();
+    def mdtranslator: MarkdownTranslator[Srl.Regex.Matcher];
+    def sb: StringBuilder[JsonStringBuilderMixin](100000, 100000);
+    sb.format("[");
+    if result {
+        def secs: Array[SrdRef[Section]] = result;
+        def i: Int;
+        for i = 0, i < secs.getLength(), ++i {
+            def htmlString: String = mdtranslator.translate(secs(i).content).replace("\"","").replace("\n","");
+            if i > 0 sb.format(",");
+            sb.format("{\"id\":%js,\"title\":%js,\"content\":\"%js\",}", secs(i).id, secs(i).docId,htmlString);
+        }
+    }
+    sb.format("]");
+
+    def response: String = sb~cast[String];
+    Http.print(conn, "HTTP/1.1 200 OK\r\n");
+    Http.print(conn, "Content-Type: application/json\r\n");
+    Http.print(conn, "Content-Length: %d\r\n\r\n", response.getLength());
+    Http.print(conn, response.buf);
+}

@@ -1,0 +1,237 @@
+import "Build";
+import "Apm";
+Apm.importFile("Alusus/WebPlatform");
+Apm.importFile("Alusus/Json");
+
+use Srl;
+use WebPlatform;
+
+//==============================================================================
+// Global state (simple, no capture headaches)
+//==============================================================================
+
+def currentDocId: String;
+
+def searchRequest: SafeRequest;
+def docsRequest: SafeRequest;
+def docRequest: SafeRequest;
+
+def docList: SrdRef[Box];
+def searchInput: SrdRef[TextInput];
+def searchResults: SrdRef[Box];
+def docViewer: SrdRef[DocView];
+def refreshBtn: SrdRef[Button];
+def searchBtn: SrdRef[Button];
+
+//==============================================================================
+// Logic functions (normal functions, no closure captures)
+//==============================================================================
+
+func loadDoc(id: String) {
+  currentDocId = id;
+
+ docRequest.send(
+  "GET",
+  (String("/api/doc?id=") + id).buf,
+  "",
+  "",
+  10000,
+  closure (json: Json) {
+    docViewer.setHtml(json.rawValue);
+  }
+);
+}
+
+func refreshDocs() {
+    Console.print("refresh docs \n",);
+  docList.removeAllChildren();
+  docsRequest.send(
+  "GET",
+  "/api/docs",
+  "",
+  "",
+  10000,
+  closure (json: Json) {
+    Console.print("%s\n",json.rawValue);
+    if json.isArray() {
+      def i: Int;
+      for i = 0, i < json.getLength(), ++i {
+        def item: Json = json(i);
+        def id: String = item("id");
+        def title: String = item("title");
+
+        def card: SrdRef[Button] = Button(title);
+        card.style.width = Length.percent(100);
+        card.style.margin = Length4.pt(4);
+        card.style.textAlign = TextAlign.LEFT;
+        card.onClick.connect(
+          closure (widget: ref[Widget], payload: ref[Int]) {
+            loadDoc(id);
+          }
+        );
+        docList.addChildren({ card });
+      }
+    }
+  }
+);
+}
+
+func performSearch() {
+  def q: String = searchInput.getText().trim();  // TextInput API from chat example [file:150]
+  if q == "" return;
+
+  searchResults.removeAllChildren();
+
+  searchRequest.send(
+  "GET",
+  (String("/api/docs/search?q=") + q).buf,
+  "",
+  "",
+  10000,
+  closure (json: Json) {
+    if json.isArray() {
+      def i: Int;
+      for i = 0, i < json.getLength(), ++i {
+        def item: Json = json(i);
+        def id: String = item("id");
+        def title: String = item("title");
+
+        def card: SrdRef[Button] = Button(title);
+        card.style.width = Length.percent(100);
+        card.style.margin = Length4.pt(4);
+        card.style.textAlign = TextAlign.LEFT;
+        card.onClick.connect(
+          closure (widget: ref[Widget], payload: ref[Int]) {
+            loadDoc(id);
+          }
+        );
+        searchResults.addChildren({ card });
+      }
+    }
+  }
+);
+}
+
+//==============================================================================
+// UI builders (modular, composable)
+//==============================================================================
+
+func createSidebar(): SrdRef[Widget] {
+  // list container
+  docList = Box({}).{
+    style.width = Length.pt(250);
+    style.height = Length.percent(100);
+    style.overflow = Overflow.AUTO;
+    style.layout = Layout.COLUMN;
+    style.padding = Length4.pt(8);
+    style.background = Background(Color("f5f5f5"));  // hex string style like examples [file:175]
+  };
+
+  // refresh button
+  refreshBtn = Button(String("⟳ Refresh"));
+  refreshBtn.style.margin = Length4.pt(8, 8, 4, 8);
+  refreshBtn.onClick.connect(
+    closure (widget: ref[Widget], payload: ref[Int]) {
+        refreshDocs();
+    }
+  );
+
+  // sidebar box
+  return Box({}).{
+    style.layout = Layout.COLUMN;
+    style.width = Length.pt(260);
+    style.height = Length.percent(100);
+    addChildren({
+      refreshBtn,
+      docList
+    });
+  }~cast[SrdRef[Widget]];  // Box → Widget like createHeader in canvas example [file:175]
+}
+
+func createMainPanel(): SrdRef[Widget] {
+  // results list
+  searchResults = Box({}).{
+    style.layout = Layout.COLUMN;
+    style.padding = Length4.pt(8);
+    style.gap = Length.pt(4);
+  };
+
+  // doc viewer
+  docViewer = DocView();
+  docViewer.style.display = Display.FLEX;
+  docViewer.style.overflow = Overflow.AUTO;
+  docViewer.style.padding = Length4.pt(16);
+
+  // search button
+  searchBtn = Button(String("Search"));
+  searchBtn.onClick.connect(
+    closure (widget: ref[Widget], payload: ref[Int]) {
+      performSearch();
+    }
+  );
+
+  // main panel
+  def panel: SrdRef[Box] = Box({}).{
+    style.display = Display.FLEX;
+    style.layout = Layout.COLUMN;
+    style.height = Length.percent(100);
+
+    addChildren({
+      // search bar row
+      Box({}).{
+        style.display = Display.FLEX;
+        style.layout = Layout.ROW;
+        style.padding = Length4.pt(8);
+        style.gap = Length.pt(8);
+
+        addChildren({
+          // TextInput with outer reference set via this, pattern from TextEntry [file:150]
+          TextInput().{
+            searchInput = this;
+            placeholder = String("Search...");
+            style.width = Length.percent(100);
+            style.height = Length.pt(32);
+            style.background = Background(Color("ffffff"));
+            style.fontSize = Length.pt(14.0);
+          },
+          searchBtn
+        });
+      },
+      searchResults,
+      docViewer
+    });
+  };
+
+  return panel~cast[SrdRef[Widget]];
+}
+
+//==============================================================================
+// Entry point
+//==============================================================================
+
+@uiEndpoint["/", "Doc Browser"]
+func main {
+  // Window base style, same pattern as examples [file:175][file:150]
+  Window.instance.style.padding = Length4.pt(0);
+  Window.instance.style.margin = Length4.pt(0);
+
+  def sidebar: SrdRef[Widget] = createSidebar();
+  def mainPanel: SrdRef[Widget] = createMainPanel();
+
+  Window.instance.setView(
+    Box({}).{
+      style.display = Display.FLEX;
+      style.layout = Layout.ROW;
+      style.width = Length.percent(100);
+      style.height = Length.percent(100);
+
+      addChildren({
+        sidebar,
+        mainPanel
+      });
+    }
+  );
+
+  refreshDocs();
+  runEventLoop();
+}

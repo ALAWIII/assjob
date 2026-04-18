@@ -1,0 +1,10 @@
+import "Srl/Console";
+import "src/startup"
+import "src/utils";
+use generateId;
+
+Srl.Console.print("Hello World!\n");
+
+def id: String;
+id = generateId();
+Console.print("%s\n",id.buf);

@@ -1,0 +1,84 @@
+import "Build";
+import "Apm";
+import "Srl/Time"
+Apm.importFile("Alusus/WebPlatform");
+Apm.importFile("Alusus/Json");
+import "src/database/setup";
+import "src/utils";
+use Srl;
+use WebPlatform;
+use Database;
+
+@beEndpoint["POST", "/api/docs"] // add new markdown doc.
+func addDoc(conn: ptr[Http.Connection]) {
+    // 1. Read body
+    def body: array[Char, 4096];
+    def bodySize: Int = Http.read(conn, body~ptr, body~size);
+    def bodyStr: String = String(body~ptr, bodySize);
+
+    // 2. Parse JSON
+    def json: Json = Json(bodyStr.buf);
+    def url: String = json("url");
+    def title: String = json("title");
+
+    // 3. Fetch raw Markdown from URL
+    def rawPtr: ptr;
+    def rawSize: Int;
+    Net.get(url.buf, rawPtr~ptr, rawSize~ptr);
+    def markdown: String = String(rawPtr~cast[CharsPtr], rawSize);
+
+    // 4. Save document
+    def doc: Document;
+    doc.id = generateId();
+    doc.url = url;
+    doc.title = title;
+    doc.rawContent = markdown;
+    def ts: ArchInt;
+    Time.getTimestamp(ts~ptr);
+    doc.addedAt = String(Time.toString(ts~ptr));
+    Console.print("Saving doc: id=%s url=%s title=%s\n", doc.id.buf, doc.url.buf, doc.title.buf);
+    def res: Possible[Int] = db.save[Document](doc);
+    if res Console.print("Save success, rows affected: %d\n", res)
+    else Console.print("Save failed: %s\n", db.getLastError().buf);
+
+    // 5. Split into sections and save each
+    def sections: Array[String] = splitSections(markdown);
+    def i: Int;
+    for i = 0, i < sections.getLength(), ++i {
+        def sec: Section;
+        sec.id = generateId();
+        sec.docId = doc.id;
+        sec.position = i + 1;
+        sec.content = sections(i);
+        db.save[Section](sec);
+    }
+
+    // 6. Respond
+    Http.print(conn, "HTTP/1.1 201 Created\r\n");
+    Http.print(conn, "Content-Type: application/json\r\n");
+    def response: String = String("{\"id\":\"") + doc.id + "\"}";
+    Http.print(conn, "Content-Length: %d\r\n\r\n", response.getLength());
+    Http.print(conn, response.buf);
+}
+
+
+func splitSections(markdown: String): Array[String] {
+    def sections: Array[String];
+    def current: String;
+    def i: Int;
+
+    for i = 0, i < markdown.getLength(), ++i {
+        // detect heading: newline followed by #
+        if markdown(i) == '\n' and i + 1 < markdown.getLength() and markdown(i+1) == '#' {
+            if current.getLength() > 0 {
+                sections.add(current);
+                current = String();
+            }
+        }
+        current += markdown(i);
+    }
+    // add last section
+    if current.getLength() > 0 sections.add(current);
+
+    return sections;
+}

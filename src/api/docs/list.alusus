@@ -1,0 +1,84 @@
+import "Build";
+import "Apm";
+Apm.importFile("Alusus/WebPlatform");
+Apm.importFile("Alusus/Json");
+Apm.importFile("Alusus/MarkdownTranslator");
+import "src/database/setup";
+use Srl;
+use WebPlatform;
+use Database;
+
+
+// list all docs
+@beEndpoint["GET", "/api/docs"]
+func listDocs(conn: ptr[Http.Connection]) {
+    def result: Possible[Array[SrdRef[Document]]] = db.from[Document].select();
+
+    def sb: StringBuilder[JsonStringBuilderMixin](1024, 1024);
+    sb.format("[");
+    if result {
+        def docs: Array[SrdRef[Document]] = result;
+        def i: Int;
+        for i = 0, i < docs.getLength(), ++i {
+            if i > 0 sb.format(",");
+            sb.format("{\"id\":%js,\"title\":%js}", docs(i).id, docs(i).title);
+        }
+    }
+    sb.format("]");
+    def response: String = sb~cast[String];
+    Http.print(conn, "HTTP/1.1 200 Ok\r\n");
+    Http.print(conn, "Content-Type: application/json\r\n");
+    Http.print(conn, "Content-Length: %d\r\n\r\n", response.getLength());
+    Http.print(conn, response.buf);
+}
+
+
+// GET /api/doc?id=<uuid>  to get the whole doc content and info
+@beEndpoint["GET", "/api/doc"]
+func getDoc(conn: ptr[Http.Connection]) {
+    def requestInfo: ptr[Http.RequestInfo] = Http.getRequestInfo(conn);
+
+    def idBuf: array[Char, 64];
+    Http.getVariable(
+        requestInfo~cnt.queryString,
+        String.getLength(requestInfo~cnt.queryString),
+        "id",
+        idBuf~ptr,
+        idBuf~size
+    );
+    def reqId: String = String(idBuf~ptr);
+
+    if reqId == "" {
+        Http.print(conn, "HTTP/1.1 400 Bad Request\r\n\r\n{\"error\":\"missing id\"}");
+        return;
+    }
+
+    Console.print("retrieving from db\n");
+    def result: Possible[Array[SrdRef[Document]]] = db.from[Document]
+        .where[id == reqId]
+        .select();
+    Console.print("success retrieving from db\n");
+    def isSuccess: Bool = result~cast[Bool] ;
+    Console.print("success casting\n");
+    if !isSuccess {
+        Http.print(conn, "HTTP/1.1 500 Internal Server Error\r\n\r\n");
+        Console.print("server error\n");
+        return;
+    }
+    def docs: Array[SrdRef[Document]] = result;
+    if  docs.getLength() == 0 {
+        Http.print(conn, "HTTP/1.1 404 Not Found\r\n\r\n{\"error\":\"not found\"}");
+        Console.print("not found\n");
+        return;
+    }
+    Console.print("doc exists\n");
+    def doc: SrdRef[Document] = docs(0);
+    Console.print("success getting the doc\n");
+
+    def mdtranslator: MarkdownTranslator[Srl.Regex.Matcher];
+    def htmlString: String = mdtranslator.translate(doc.rawContent);
+
+    Http.print(conn, "HTTP/1.1 200 OK\r\n");
+    Http.print(conn, "Content-Type: text/html; charset=utf-8\r\n");
+    Http.print(conn, htmlString.buf);
+}
