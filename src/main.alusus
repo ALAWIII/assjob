@@ -9,5 +9,5 @@ import "src/ui/panel";
 use Srl;
 use WebPlatform;
 
-Console.print("Starting server on port 8011...\n");
+Console.print("Starting server on port 8012...\n");
 buildAndRunServer(Array[CharsPtr]({ "listening_ports", "8012", "static_file_max_age", "0" }));
